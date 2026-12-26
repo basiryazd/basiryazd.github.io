@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>بازیابی اطلاعات حسینیه</title>
+<style>
+body{font:17px/2 system-ui;background:#f0f6f4;color:#123e36;padding:20px}
+button,a{display:block;background:#08765c;color:white;padding:15px;border:0;border-radius:14px;font:inherit;margin:15px 0;text-decoration:none}
+</style>
+<body>
+<h2>بررسی حافظه حسینیه</h2>
+<p>بررسی اطلاعات ذخیره‌شده بدون حذف یا تغییر</p>
+<button>بررسی اطلاعات قبلی</button>
+<script>
+const b=document.querySelector('button')
+let n=0
+
+function say(s){
+ let p=document.createElement('p')
+ p.textContent=s
+ document.body.append(p)
+}
+
+function copy(x,k){
+ if(x==null)return
+ let raw=typeof x==='string'?x:JSON.stringify(x)
+ let file=new Blob([raw],{type:'application/json'})
+ let a=document.createElement('a')
+ a.download='rozeh-rescue-'+Date.now()+'-'+(++n)+'.json'
+ a.href=URL.createObjectURL(file)
+ a.textContent='ذخیره نسخه '+n+'، حجم '+file.size+' بایت'
+ say(k)
+ document.body.append(a)
+}
+
+function read(name){
+ return new Promise(done=>{
+ let r=indexedDB.open(name)
+ r.onupgradeneeded=()=>r.transaction.abort()
+ r.onerror=()=>{say('خطای خواندن پایگاه');done()}
+ r.onblocked=()=>say('پایگاه مشغول است')
+ r.onsuccess=()=>{
+ let db=r.result
+ try{
+ if(!db.objectStoreNames.contains('state'))return done()
+ let t=db.transaction('state','readonly')
+ t.oncomplete=done
+ t.onabort=()=>{say('خواندن کامل نشد');done()}
+ for(let k of ['app-v3','app-v2']){
+ let q=t.objectStore('state').get(k)
+ q.onsuccess=()=>copy(q.result,k)
+ }
+ }catch{say('خطای پایگاه');done()}
+ finally{db.close()}
+ }
+ })
+}
+
+b.onclick=async()=>{
+ if(location.origin!=='https://basiryazd.github.io'||self!==top)
+ return say('از آیکون اصلی وارد شوید')
+ b.disabled=true
+ say('در حال بررسی حافظه...')
+ try{
+ for(let k of ['rozeh-manager-v3','rozeh-manager-v2']){
+ copy(localStorage.getItem(k),k)
+ }
+ }catch{say('خطای حافظه اول')}
+ try{
+ for(let d of await indexedDB.databases()){
+ if(d.name)await read(d.name)
+ }
+ }catch{say('حافظه دوم کامل بررسی نشد')}
+ say(n?'تعداد نسخه‌های یافت‌شده '+n:'اطلاعات شناخته‌شده پیدا نشد')
+}
+</script>
+</body>
+</html>
