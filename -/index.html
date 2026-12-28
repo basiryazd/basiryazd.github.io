@@ -363,6 +363,23 @@ function monthly(rows,unit){
  $('#monthCash').textContent=fmt(cash)+' '+unit
  return {total,cash,label}
 }
+function renamePerson(p){
+ openModal(modalHead('ویرایش نام')+`<div class="field"><label for="renamePersonInput">نام و نام خانوادگی</label><input id="renamePersonInput" maxlength="90" value="${esc(p.name)}"><p role="alert" id="renameWarning" style="color:var(--red)"></p><button class="primary full" type="button" id="renameSave">ذخیره نام</button></div>`)
+ const input=$('#renamePersonInput'),warn=$('#renameWarning')
+ function commit(){
+  const name=input.value.trim().replace(/\s+/g,' ')
+  if(!fold(name))return warn.textContent='نام را وارد کنید.'
+  if(!db.weeklyPledges.includes(p))return warn.textContent='پرونده تغییر کرده است. دوباره باز کنید.'
+  if(db.weeklyPledges.some(q=>q!==p&&q.phone===p.phone&&fold(q.name)===fold(name)))return warn.textContent='این نام و شماره قبلاً ثبت شده است.'
+  const previous=p.name
+  p.name=name
+  $('#pledgeSearch').value=''
+  try{save('ویرایش نام در دفترچه اقساط')}catch(e){p.name=previous;warn.textContent='ذخیره نام انجام نشد.';return}
+  $('#modal').close()
+ }
+ $('#renameSave').onclick=commit
+ input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commit()}}
+}
 function pledgeInvoice(p){
  const now=current(),b=balance(p,now),phone=invoicePhone(p.phone)
  const sum=v=>fmt(v)+' '+p.unit
@@ -418,10 +435,11 @@ function pledgeInvoice(p){
    const w=week,paid=b.paid.has(w), overdue=!paid&&w<now
    const row=document.createElement('div')
    row.style.cssText='margin-top:12px;padding:12px;border-radius:14px;line-height:2;overflow-wrap:anywhere;background:'+(paid?'var(--green2)':overdue?'var(--red2)':'var(--bg)')+';color:'+(paid?'var(--green)':overdue?'var(--red)':'inherit')
-   row.innerHTML=`<b>${esc(p.name)}</b> · <bdi>${esc(p.phone)}</bdi><div style="font-weight:bold;border-radius:10px;padding:6px 10px;background:${count?'var(--red2)':'var(--green2)'};color:${count?'var(--red)':'var(--green)'}">${fmt(count)} هفته معوق تا امروز<br>بدهی پس از کسر مانده ${fmt(b.debt)} ${esc(p.unit)}</div>کمک هفتگی ${fmt(p.amount)} ${esc(p.unit)} · <strong>${paid?'پرداخت شد':overdue?'پرداخت نشده':'در مهلت پرداخت'}</strong><br><b style="color:var(--green)">بستانکاری ${fmt(b.credit)} ${esc(p.unit)}</b><br>جمع پرداختی ${fmt(b.total)} ${esc(p.unit)}<br>
+   row.innerHTML=`<b>${esc(p.name)}</b> · <bdi>${esc(p.phone)}</bdi> <button type="button" class="secondary small edit-person">ویرایش نام</button><div style="font-weight:bold;border-radius:10px;padding:6px 10px;background:${count?'var(--red2)':'var(--green2)'};color:${count?'var(--red)':'var(--green)'}">${fmt(count)} هفته معوق تا امروز<br>بدهی پس از کسر مانده ${fmt(b.debt)} ${esc(p.unit)}</div>کمک هفتگی ${fmt(p.amount)} ${esc(p.unit)} · <strong>${paid?'پرداخت شد':overdue?'پرداخت نشده':'در مهلت پرداخت'}</strong><br><b style="color:var(--green)">بستانکاری ${fmt(b.credit)} ${esc(p.unit)}</b><br>جمع پرداختی ${fmt(b.total)} ${esc(p.unit)}<br>
    <button type="button" class="primary small">${paid?'ثبت پرداخت جدید':'ثبت پرداخت'}</button> <button type="button" class="secondary small">سوابق پرداخت</button><button type="button" class="secondary full bill-person" style="margin-top:8px">صورتحساب و پیامک</button>`
    $('.primary',row).onclick=()=>receive(p)
-   $('.secondary',row).onclick=()=>historyBook(p)
+   $('button.secondary:not(.edit-person)',row).onclick=()=>historyBook(p)
+   $('.edit-person',row).onclick=()=>renamePerson(p)
    $('.bill-person',row).onclick=()=>pledgeInvoice(p)
    list.append(row)
   })
