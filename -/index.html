@@ -383,13 +383,16 @@ function renamePerson(p){
 function pledgeInvoice(p){
  const now=current(),b=balance(p,now),phone=invoicePhone(p.phone)
  const sum=v=>fmt(v)+' '+p.unit
- const lines=[db.settings.org||'حسینیه',p.name+' عزیز، سلام','صورتحساب مشارکت هفتگی تا '+date(Date.parse(civil.format(new Date())+'T00:00:00Z')/day),'از '+date(p.start),'مبلغ هفتگی: '+sum(p.amount),'جمع پرداختی: '+sum(b.total),'هفته‌های معوق: '+fmt(b.late),'بدهی معوق پس از کسر مانده: '+sum(b.debt)]
- if(b.credit)lines.push((b.late?'مانده منظورشده در بدهی: ':'بستانکاری: ')+sum(b.credit))
- lines.push('هفته جاری: '+(b.paid.has(now)?'تسویه شده':'مهلت پرداخت تا '+date(now+6)))
+ const lines=[p.name+' عزیز، سلام',
+ 'صورتحساب مشارکت هفتگی شما تا تاریخ امروز',
+ 'مشارکت هفتگی: '+sum(p.amount),
+ 'جمع پرداختی: '+sum(b.total),
+ 'مبلغ معوق: '+(b.debt?sum(b.debt):fmt(0))]
  if(db.settings.bankCard)lines.push('شماره کارت حسینیه:',db.settings.bankCard)
  if(db.settings.bankSheba)lines.push('شماره شبای حسینیه:',db.settings.bankSheba)
- lines.push('از همراهی شما سپاسگزاریم.')
- openModal(modalHead('صورتحساب مشارکت هفتگی')+`<p>گیرنده: ${esc(p.name)} · <bdi>${esc(phone)}</bdi></p><div class="field"><label for="pledgeMessage">متن پیامک قابل ویرایش</label><textarea id="pledgeMessage" rows="11" style="line-height:1.9;min-height:230px">${esc(lines.join('\n'))}</textarea></div><p class="tiny muted">صورتحساب تا امروز است. متن طولانی ممکن است در چند پیامک ارسال شود.</p><div class="grid-actions"><button type="button" class="primary" id="sendPledge">باز کردن پیامک</button><button type="button" class="secondary" id="copyPledge">کپی صورتحساب</button></div>`)
+ lines.push('در صورت واریز پیام دهید تا در حسابتان ثبت شود','از همراهی شما سپاسگزاریم.','حسینیه عسکریه یزد')
+ const notice=db.settings.bankCard&&db.settings.bankSheba?'':'<p class="muted">برای درج کارت و شبا در متن، هر دو را در تنظیمات حسینیه ذخیره کنید.</p>'
+ openModal(modalHead('صورتحساب مشارکت هفتگی')+`<p>گیرنده: ${esc(p.name)} · <bdi>${esc(phone)}</bdi></p>${notice}<div class="field"><label for="pledgeMessage">متن پیامک قابل ویرایش</label><textarea id="pledgeMessage" rows="11" style="line-height:1.9;min-height:230px">${esc(lines.join('\n'))}</textarea></div><p class="tiny muted">صورتحساب تا امروز است. متن طولانی ممکن است در چند پیامک ارسال شود.</p><div class="grid-actions"><button type="button" class="primary" id="sendPledge">باز کردن پیامک</button><button type="button" class="secondary" id="copyPledge">کپی صورتحساب</button></div>`)
  const field=$('#pledgeMessage')
  $('#copyPledge').onclick=async()=>{
   try{await navigator.clipboard.writeText(field.value);toast('صورتحساب کپی شد')}
