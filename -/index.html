@@ -328,6 +328,7 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
  <div style="background:var(--red2);color:var(--red);padding:10px;border-radius:12px">جمع کل بدهی همه افراد تا امروز<br><strong id="bookDebt"></strong></div>
  <div style="background:var(--green2);color:var(--green);padding:10px;border-radius:12px">جمع دریافتی در هفته انتخابی<br><strong id="bookCash"></strong><br><small>بر اساس تاریخ ثبت پرداخت، شامل تسویه معوقات</small></div>
  <div style="padding:6px">مبلغ پرداخت‌شده بابت اقساط هفته انتخابی<br><strong id="bookSettled"></strong></div></div><button class="primary full" id="addPledge">＋ افزودن فرد از هفته انتخابی</button>
+ <div class="field" style="margin-top:14px"><label for="pledgeSearch">جست‌وجوی افراد</label><div style="display:flex;gap:6px"><input type="search" id="pledgeSearch" style="min-width:0;flex:1;font-size:16px" placeholder="نام یا نام خانوادگی" autocomplete="off"><button type="button" class="secondary small" id="clearPledgeSearch">پاک کردن</button></div><small id="pledgeMatches" role="status"></small></div>
  <div id="pledges"></div>`
  $('#allExpenseDetails').before(box)
  function draw(){
@@ -351,9 +352,10 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
   ;['#bookDebt','#bookCash','#bookSettled'].forEach((id,i)=>$(id).textContent=fmt(totals[i]/(unit==='تومان'?10:1))+' '+unit)
   $('#newerWeek').disabled=week>=now
   const list=$('#pledges')
+  const query=fold($('#pledgeSearch').value||'')
   list.replaceChildren()
   rows.forEach(p=>{
-   if(p.start>week)return
+   if(p.start>week||!fold(p.name).includes(query))return
    const count=missed(p)
    const w=week,paid=!!p.paid[w], overdue=!paid&&w<now
    const row=document.createElement('div')
@@ -367,8 +369,12 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
    }
    list.append(row)
   })
-  if(!list.children.length)list.textContent='برای این هفته کسی ثبت نشده است.'
+  $('#pledgeMatches').textContent=query?fmt(list.children.length)+' نتیجه در هفته انتخابی':''
+  if(!list.children.length)list.textContent=query?'نامی با این مشخصات در این هفته پیدا نشد.':'برای این هفته کسی ثبت نشده است.'
  }
+ function fold(s){return String(s).normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[آأإ]/g,'ا').replace(/[\s\u200c-\u200f\u0640\u064b-\u065f]/g,'')}
+ $('#pledgeSearch').oninput=draw
+ $('#clearPledgeSearch').onclick=()=>{$('#pledgeSearch').value='';draw();$('#pledgeSearch').focus()}
  $('#olderWeek').onclick=()=>{week-=7;draw()}
  $('#newerWeek').onclick=()=>{week=Math.min(current(),week+7);draw()}
  $('#nowWeek').onclick=()=>{week=current();draw()}
@@ -382,6 +388,7 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
    const rows=db.weeklyPledges??=[]
    if(rows.some(p=>p.phone===phone&&p.name===name))return error.textContent='این فرد قبلاً ثبت شده است.'
    rows.push({name,phone,amount,unit:db.settings.currency,start,paid:{}})
+   $('#pledgeSearch').value=''
    save('افزودن فرد به دفترچه اقساط')
    $('#modal').close()
   }
