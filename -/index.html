@@ -321,11 +321,11 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
  function showBook(){box.open=true;switchView('accounting')}
  shortcut.onclick=showBook
  box.innerHTML=`<summary style="cursor:pointer;font-weight:bold;color:var(--green)">دفترچه اقساط هفتگی <span id="lateCount"></span></summary>
- <p class="tiny muted">مهلت پرداخت تا پایان جمعه به وقت ایران است. مبالغ این دفترچه جدا از اسناد مالی هستند.</p>
+ <p class="tiny muted">مهلت پرداخت تا پایان جمعه به وقت ایران است. مانده از بدهی کسر شده و با پرداخت بعدی جمع می‌شود. دریافتی‌ها جدا از اسناد مالی هستند.</p>
  <div style="display:flex;justify-content:space-between"><button class="secondary small" id="olderWeek">هفته قبل</button><button class="secondary small" id="nowWeek">این هفته</button><button class="secondary small" id="newerWeek">هفته بعد</button></div>
  <p id="weekRange"></p>
  <div style="display:grid;gap:8px;margin-bottom:12px;line-height:1.9" aria-live="polite">
- <div style="background:var(--red2);color:var(--red);padding:10px;border-radius:12px">جمع کل بدهی همه افراد تا امروز<br><strong id="bookDebt"></strong></div>
+ <div style="background:var(--red2);color:var(--red);padding:10px;border-radius:12px">جمع بدهی معوق پس از کسر مانده هر فرد<br><strong id="bookDebt"></strong></div>
  <div style="background:var(--green2);color:var(--green);padding:10px;border-radius:12px">جمع دریافتی در هفته انتخابی<br><strong id="bookCash"></strong><br><small>بر اساس تاریخ ثبت پرداخت، شامل تسویه معوقات</small></div>
  <div style="padding:6px">مبلغ پرداخت‌شده بابت اقساط هفته انتخابی<br><strong id="bookSettled"></strong></div></div><button type="button" class="secondary full" style="margin-bottom:10px" id="ledgerExcel">خروجی اکسل همه افراد</button><button class="primary full" id="addPledge">＋ افزودن فرد از هفته انتخابی</button>
  <div class="field" style="margin-top:14px"><label for="pledgeSearch">جست‌وجوی افراد</label><div style="display:flex;gap:6px"><input type="search" id="pledgeSearch" style="min-width:0;flex:1;font-size:16px" placeholder="نام یا نام خانوادگی" autocomplete="off"><button type="button" class="secondary small" id="clearPledgeSearch">پاک کردن</button></div><small id="pledgeMatches" role="status"></small></div>
@@ -334,19 +334,20 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
  function draw(){
   const now=current(), rows=db.weeklyPledges||[]
 
-  const late=rows.reduce((sum,p)=>sum+missed(p,now),0)
+  const balances=new Map(rows.map(p=>[p,balance(p,now)]))
+  const late=rows.reduce((sum,p)=>sum+balances.get(p).late,0)
   $('#lateCount').textContent=late?' • '+fmt(late)+' قسط معوق':''
   $('#lateCount').style.color='var(--red)'
   $('#weekRange').textContent=date(week)+' تا '+date(week+6)
   const unit=db.settings.currency==='تومان'?'تومان':'ریال'
   const totals=[0,0,0]
   for(const p of rows){
-   const amount=Number(p.amount)*(p.unit==='تومان'?10:1)
-   totals[0]+=amount*missed(p,now)
-   if(p.paid[week])totals[2]+=amount
-   for(const stamp of Object.values(p.paid)){
-    const time=Date.parse(stamp)
-    if(Number.isFinite(time)&&current(new Date(time))===week)totals[1]+=amount
+   const b=balances.get(p),factor=p.unit==='تومان'?10:1
+   totals[0]+=b.debt*factor
+   if(b.paid.has(week))totals[2]+=p.amount*factor
+   for(const event of b.events){
+    const time=Date.parse(event.at)
+    if(Number.isFinite(time)&&current(new Date(time))===week)totals[1]+=event.amount*factor
    }
   }
   ;['#bookDebt','#bookCash','#bookSettled'].forEach((id,i)=>$(id).textContent=fmt(totals[i]/(unit==='تومان'?10:1))+' '+unit)
@@ -356,23 +357,94 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
   list.replaceChildren()
   rows.forEach(p=>{
    if(p.start>week||!fold(p.name).includes(query))return
-   const count=missed(p,now)
-   const w=week,paid=!!p.paid[w], overdue=!paid&&w<now
+   const b=balances.get(p),count=b.late
+   const w=week,paid=b.paid.has(w), overdue=!paid&&w<now
    const row=document.createElement('div')
    row.style.cssText='margin-top:12px;padding:12px;border-radius:14px;line-height:2;overflow-wrap:anywhere;background:'+(paid?'var(--green2)':overdue?'var(--red2)':'var(--bg)')+';color:'+(paid?'var(--green)':overdue?'var(--red)':'inherit')
-   row.innerHTML=`<b>${esc(p.name)}</b> · <bdi>${esc(p.phone)}</bdi><div style="font-weight:bold;border-radius:10px;padding:6px 10px;background:${count?'var(--red2)':'var(--green2)'};color:${count?'var(--red)':'var(--green)'}">${fmt(count)} هفته معوق تا امروز<br>جمع بدهی ${fmt(count*p.amount)} ${esc(p.unit)}</div>کمک هفتگی ${fmt(p.amount)} ${esc(p.unit)} · <strong>${paid?'پرداخت شد':overdue?'پرداخت نشده':'در مهلت پرداخت'}</strong><br><button class="secondary small">${paid?'لغو ثبت پرداخت':'ثبت پرداخت'}</button>`
-   $('button',row).onclick=()=>{
-    if(paid&&!confirm('ثبت پرداخت این هفته لغو شود؟'))return
-    if(paid)delete p.paid[w]
-    else p.paid[w]=new Date().toISOString()
-    save(paid?'لغو پرداخت هفتگی':'ثبت پرداخت هفتگی')
-   }
+   row.innerHTML=`<b>${esc(p.name)}</b> · <bdi>${esc(p.phone)}</bdi><div style="font-weight:bold;border-radius:10px;padding:6px 10px;background:${count?'var(--red2)':'var(--green2)'};color:${count?'var(--red)':'var(--green)'}">${fmt(count)} هفته معوق تا امروز<br>بدهی پس از کسر مانده ${fmt(b.debt)} ${esc(p.unit)}</div>کمک هفتگی ${fmt(p.amount)} ${esc(p.unit)} · <strong>${paid?'پرداخت شد':overdue?'پرداخت نشده':'در مهلت پرداخت'}</strong><br><b style="color:var(--green)">بستانکاری ${fmt(b.credit)} ${esc(p.unit)}</b><br>جمع پرداختی ${fmt(b.total)} ${esc(p.unit)}<br>
+   <button type="button" class="primary small">${paid?'ثبت پرداخت جدید':'ثبت پرداخت'}</button> <button type="button" class="secondary small">سوابق پرداخت</button>`
+   $('.primary',row).onclick=()=>receive(p)
+   $('.secondary',row).onclick=()=>historyBook(p)
    list.append(row)
   })
   $('#pledgeMatches').textContent=query?fmt(list.children.length)+' نتیجه در هفته انتخابی':''
   if(!list.children.length)list.textContent=query?'نامی با این مشخصات در این هفته پیدا نشد.':'برای این هفته کسی ثبت نشده است.'
  }
-  const missed=(p,now)=>Math.max(0,(now-p.start)/7-Object.keys(p.paid).filter(k=>+k>=p.start&&+k<now&&p.paid[k]).length)
+function balance(p,now,extra=0){
+ const rate=Number(p.amount),paid=new Set(),events=[]
+ for(const [key,at] of Object.entries(p.paid||{})){
+  const w=Number(key)
+  if(at&&w>=p.start&&w<=now&&(w-p.start)%7===0){paid.add(w);events.push({at,amount:rate,w})}
+ }
+ let credit=extra
+ for(const item of p.receipts||[]){credit+=Number(item.amount);events.push(item)}
+ const total=paid.size*rate+credit
+ const weeks=Math.max(0,(now-p.start)/7+1)
+ const cover=Math.min(weeks-paid.size,Math.floor(credit/rate))
+ for(let w=p.start,n=0;n<cover&&w<=now;w+=7){
+  if(!paid.has(w)){paid.add(w);n++}
+ }
+ credit-=cover*rate
+ const late=Math.max(0,weeks-1-paid.size+Number(paid.has(now)))
+ return {paid,events,total,credit,late,debt:Math.max(0,late*rate-credit),short:Math.max(0,rate-credit)}
+}
+function receive(p){
+ const now=current(),before=balance(p,now),unit=esc(p.unit)
+ openModal(modalHead('ثبت پرداخت')+`<div class="field"><b>${esc(p.name)}</b><p>مبلغ هفتگی ${fmt(p.amount)} ${unit} · بستانکاری قبلی ${fmt(before.credit)} ${unit}</p>
+ <label for="cashAmount">مبلغ دریافتی (${unit})</label><input id="cashAmount" inputmode="numeric" placeholder="مبلغ دلخواه" style="font-size:17px">
+ <p class="tiny">از قدیمی‌ترین هفته پرداخت‌نشده تا هفته جاری تسویه می‌شود. مانده برای هفته‌های بعد محفوظ است.</p>
+ <div id="cashResult" role="status" style="line-height:2;padding:12px;border-radius:12px;background:var(--green2)"></div>
+ <button type="button" class="primary full" id="cashSave">تأیید پرداخت</button></div>`)
+ const input=$('#cashAmount'),button=$('#cashSave'),result=$('#cashResult')
+ input.value=before.paid.has(now)&&!before.late?'':String(before.short)
+ function preview(){
+  const raw=digits(input.value).replace(/[,٬\s]/g,''),amount=Number(raw)
+  button.disabled=true
+  if(!/^\d+$/.test(raw)||amount<1||!Number.isSafeInteger(before.total+amount)){
+   result.textContent='مبلغ مثبت و بدون اعشار وارد کنید.'
+   return
+  }
+  const after=balance(p,now,amount)
+  result.innerHTML=`دریافتی ${fmt(amount)} ${unit}<br>تسویه ${fmt(after.paid.size-before.paid.size)} هفته · ${fmt(after.late)} هفته معوق<br>بدهی پس از کسر مانده ${fmt(after.debt)} ${unit}<br><b>بستانکاری ${fmt(after.credit)} ${unit}</b>`
+  button.disabled=false
+  return amount
+ }
+ input.oninput=preview
+ input.onfocus=()=>input.select()
+ input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();preview()}}
+ preview()
+ button.onclick=()=>{
+  const amount=preview()
+  if(!amount)return
+  if(current()!==now||!db.weeklyPledges.includes(p)){alert('اطلاعات تغییر کرده، فرم را دوباره باز کنید.');$('#modal').close();return}
+  button.disabled=true
+  const receipts=p.receipts??=[]
+  receipts.push({at:new Date().toISOString(),amount})
+  try{save('ثبت پرداخت دفترچه اقساط')}
+  catch(e){if(e.name==='QuotaExceededError'){receipts.pop();result.textContent='فضای ذخیره‌سازی کافی نیست. پرداخت ثبت نشد.';return}throw e}
+  $('#modal').close()
+ }
+}
+function historyBook(p){
+ const b=balance(p,current()),unit=esc(p.unit)
+ openModal(modalHead('سوابق پرداخت')+`<b>${esc(p.name)}</b><p>جمع پرداختی ${fmt(b.total)} ${unit}</p><div id="cashHistory"></div>`)
+ const list=$('#cashHistory')
+ if(!b.events.length)list.textContent='هنوز پرداختی ثبت نشده است.'
+ for(const event of b.events.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))){
+  const item=document.createElement('div')
+  item.className='card'
+  const stamp=new Date(event.at).toLocaleString('fa-IR',{timeZone:'Asia/Tehran',dateStyle:'short',timeStyle:'short'})
+  item.innerHTML=`<b>${fmt(event.amount)} ${unit}</b><p>${esc(stamp)} ${event.w!=null?' · هفته '+date(event.w):''}</p><button type="button" class="secondary small">لغو این پرداخت</button>`
+  $('button',item).onclick=()=>{
+   if(!confirm(`پرداخت ${fmt(event.amount)} ${p.unit} لغو شود؟ هفته‌ها و بستانکاری دوباره محاسبه می‌شوند.`))return
+   if(event.w!=null)delete p.paid[event.w]
+   else p.receipts=p.receipts.filter(r=>r!==event)
+   save('لغو پرداخت دفترچه اقساط')
+   $('#modal').close()
+  }
+  list.append(item)
+ }
+}
  function workbook(rows,unit,now){
   const main='http://schemas.openxmlformats.org/spreadsheetml/2006/main'
   const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -380,14 +452,14 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
   const link=(kind,path)=>'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/'+kind+'" Target="'+path+'"/></Relationships>'
   const xml=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
   const line=(n,cells)=>'<row r="'+n+'">'+cells.map((v,i)=>{
-   const ref=' r="'+'ABCDE'[i]+n+'"'
+   const ref=' r="'+'ABCDEF'[i]+n+'"'
    return typeof v==='number'?'<c'+ref+' s="2"><v>'+v+'</v></c>':'<c'+ref+' s="'+(n===1?1:0)+'" t="inlineStr"><is><t>'+xml(v)+'</t></is></c>'
   }).join('')+'</row>'
-  let body=line(1,['نام و نام خانوادگی','شماره موبایل',...['مبلغ مصوب هفتگی','مبلغ بدهی','جمع پرداختی تاکنون'].map(s=>s+' ('+unit+')')])
+  let body=line(1,['نام و نام خانوادگی','شماره موبایل',...['مبلغ مصوب هفتگی','مبلغ بدهی','جمع پرداختی تاکنون','بستانکاری'].map(s=>s+' ('+unit+')')])
   rows.forEach((p,i)=>{
-   const rate=Number(p.amount)*(p.unit==='تومان'?10:1)/(unit==='تومان'?10:1)
-   const paid=Object.keys(p.paid).filter(k=>+k>=p.start&&+k<=now&&p.paid[k]).length
-   body+=line(i+2,[String(p.name),String(p.phone),rate,rate*missed(p,now),rate*paid])
+   const factor=(p.unit==='تومان'?10:1)/(unit==='تومان'?10:1)
+   const b=balance(p,now)
+   body+=line(i+2,[String(p.name),String(p.phone),p.amount*factor,b.debt*factor,b.total*factor,b.credit*factor])
   })
   const parts={
    '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="'+types+'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="'+types+'worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="'+types+'styles+xml"/></Types>',
@@ -395,7 +467,7 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
    'xl/workbook.xml':'<workbook xmlns="'+main+'" xmlns:r="'+rel+'"><sheets><sheet name="دفترچه اقساط" sheetId="1" r:id="rId1"/></sheets></workbook>',
    'xl/_rels/workbook.xml.rels':link('worksheet','worksheets/sheet1.xml').replace('</Relationships>','<Relationship Id="rId2" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>'),
    'xl/styles.xml':'<styleSheet xmlns="'+main+'"><fonts count="2"><font><sz val="11"/><name val="Tahoma"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Tahoma"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0C6B50"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf xfId="0" fontId="0" fillId="0" borderId="0" numFmtId="0"/><xf xfId="0" fontId="1" fillId="2" borderId="0" numFmtId="0" applyAlignment="1"><alignment horizontal="center"/></xf><xf xfId="0" fontId="0" fillId="0" borderId="0" numFmtId="4" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
-   'xl/worksheets/sheet1.xml':'<worksheet xmlns="'+main+'"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="23"/><cols><col min="1" max="1" width="36" customWidth="1"/><col min="2" max="2" width="21" customWidth="1"/><col min="3" max="5" width="33" customWidth="1"/></cols><sheetData>'+body+'</sheetData><autoFilter ref="A1:E'+(rows.length+1)+'"/></worksheet>'
+   'xl/worksheets/sheet1.xml':'<worksheet xmlns="'+main+'"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="23"/><cols><col min="1" max="1" width="36" customWidth="1"/><col min="2" max="2" width="21" customWidth="1"/><col min="3" max="6" width="33" customWidth="1"/></cols><sheetData>'+body+'</sheetData><autoFilter ref="A1:F'+(rows.length+1)+'"/></worksheet>'
   }
   // Store UTF-8 XML parts in an uncompressed ZIP for offline use.
   const encoder=new TextEncoder(),files=[],directory=[]
