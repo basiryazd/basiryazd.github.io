@@ -40,7 +40,7 @@
   <div class="card"><div class="section-title"><h2>عوامل</h2><button data-action="add-worker" class="primary small">عامل جدید</button></div><input id="workerSearch" class="search" placeholder="جستجو روحانی، مداح یا عامل"/><div id="workerList" class="list compact"></div></div>
   <div class="card"><div class="section-title"><h2>مناسبت‌ها</h2><button data-action="add-occasion" class="primary small">مناسبت جدید</button></div><p class="muted">مناسبت‌های ثابت پیش‌فرض و مناسبت‌های اختصاصی شما در تقویم سبز نمایش داده می‌شوند.</p><div id="occasionList" class="list compact"></div></div>
   <div class="card"><h2>گزارش‌ها و خروجی</h2><div class="grid-actions"><button id="exportRozehCsv" class="secondary">گزارش روضه‌ها</button><button id="exportLedgerCsv" class="secondary">گزارش حساب‌ها</button><button id="exportWorkersCsv" class="secondary">گزارش عوامل</button><button id="printReport" class="secondary">چاپ خلاصه</button></div></div>
-  <div class="card"><h2>پشتیبان‌گیری</h2><p class="muted">برای جلوگیری از از دست رفتن اطلاعات، به‌صورت دوره‌ای فایل پشتیبان بگیرید.</p><div class="two-cols"><button id="exportData" class="secondary">دریافت پشتیبان</button><label class="secondary file-label">بازیابی<input id="importData" type="file" accept="application/json" hidden></label></div></div>
+  <div class="card"><h2>پشتیبان‌گیری</h2><p class="muted">برای جلوگیری از از دست رفتن اطلاعات، به‌صورت دوره‌ای فایل پشتیبان بگیرید.</p><div class="two-cols"><button id="exportData" class="secondary">دریافت پشتیبان</button><label class="secondary file-label">بازیابی<input id="importData" type="file" accept=".json,application/json" hidden></label></div><button id="previousCopy" type="button" class="secondary full">دریافت نسخه قبل از آخرین بازیابی</button></div>
   <div class="card"><h2>تنظیمات</h2><div class="settings-grid"><div class="field"><label>عنوان مجموعه</label><input id="settingOrg"/></div><div class="field"><label>واحد پول</label><select id="settingCurrency"><option value="ریال">ریال</option><option value="تومان">تومان</option></select></div><div class="field"><label for="settingBankCard">شماره کارت حسینیه</label><input id="settingBankCard" dir="ltr" inputmode="numeric" placeholder="شماره کارت ۱۶ رقمی"/></div><div class="field"><label for="settingBankSheba">شماره شبای حسینیه</label><input id="settingBankSheba" dir="ltr" placeholder="IR + ۲۴ رقم"/></div><div class="field"><label>رمز ورود محلی</label><input id="settingPin" type="password" inputmode="numeric" maxlength="8" placeholder="خالی = بدون رمز"/></div><div class="field"><label>یادآوری مراسم</label><select id="settingReminder"><option value="0">خاموش</option><option value="1">یک روز قبل</option><option value="2">دو روز قبل</option><option value="3">سه روز قبل</option></select></div></div><button id="saveSettings" class="primary full">ذخیره تنظیمات</button></div>
   <div class="card"><div class="section-title"><h2>تاریخچه عملیات</h2><button id="clearAudit" class="text-btn danger-text">پاک‌سازی</button></div><div id="auditList" class="list compact"></div></div>
   <div class="card"><h2>پشتیبان روزانه</h2><p class="muted">هر روز با باز شدن برنامه و بعد از هر ذخیره، نسخه همان روز روی همین دستگاه به‌روز می‌شود. برای بازیابی، نسخه را دریافت و از گزینه بازیابی بالا انتخاب کنید. پاک کردن داده‌های سایت، نسخه‌های محلی را هم پاک می‌کند.</p><p id="dailyStatus"></p><select id="dailyList" aria-label="تاریخ پشتیبان"></select><button type="button" class="secondary" id="dailyGet">دریافت نسخه انتخابی</button></div><div class="card warning-card"><h2>وضعیت داده</h2><p class="muted" id="storageStatus">در حال بررسی…</p><p class="muted">این بسته بدون سرور هم کار می‌کند. برای ورود چندکاربره واقعی، همگام‌سازی بین چند گوشی و بکاپ ابری باید روی HTTPS منتشر و به دیتابیس آنلاین متصل شود.</p></div>
@@ -227,7 +227,36 @@ function exportRozehCsv(){const rows=[['بانی','تاریخ‌ها','ساعت'
 function exportLedgerCsv(){const rows=[['نوع','نام','بدهی/طلب','پرداخت/دریافت','مانده']];db.sponsors.forEach(s=>rows.push(['بانی',s.name,db.rozehs.filter(r=>r.sponsorId===s.id).reduce((a,r)=>a+sponsorCharge(r),0),sponsorPaid(s.id),sponsorDebt(s.id)]));db.workers.forEach(w=>rows.push(['عامل',w.name,workerDue(w.id),workerPaid(w.id),workerBalance(w.id)]));downloadText(`accounts-${todayJ().replaceAll('/','-')}.csv`,rows.map(r=>r.map(csvCell).join(',')).join('\n'))}
 function exportWorkersCsv(){const rows=[['نام','نقش','تماس','تعداد حضور','حق‌الزحمه','پرداختی','مانده']];db.workers.forEach(w=>{let c=0;db.rozehs.forEach(r=>(r.expenses||[]).forEach(e=>{if(e.workerId===w.id&&e.attended!==false)c++}));rows.push([w.name,w.role,w.phone||'',c,workerDue(w.id),workerPaid(w.id),workerBalance(w.id)])});downloadText(`workers-${todayJ().replaceAll('/','-')}.csv`,rows.map(r=>r.map(csvCell).join(',')).join('\n'))}
 function printSummary(){const recv=db.transactions.filter(t=>t.kind==='receive').reduce((s,t)=>s+Number(t.amount||0),0),paid=db.transactions.filter(t=>t.kind==='pay').reduce((s,t)=>s+Number(t.amount||0),0),w=window.open('','_blank');w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>گزارش</title><style>body{font-family:Tahoma;padding:30px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ccc;padding:8px;text-align:right}h1{color:#0c6b50}</style></head><body><h1>${esc(db.settings.org)}</h1><p>تاریخ گزارش: ${todayJ()}</p><table><tr><th>شاخص</th><th>مقدار</th></tr><tr><td>تعداد بانی</td><td>${db.sponsors.length}</td></tr><tr><td>تعداد مراسم</td><td>${db.rozehs.length}</td></tr><tr><td>کل دریافتی</td><td>${money(recv)}</td></tr><tr><td>کل پرداختی</td><td>${money(paid)}</td></tr><tr><td>مطالبات بانی</td><td>${money(db.sponsors.reduce((s,x)=>s+Math.max(0,sponsorDebt(x.id)),0))}</td></tr><tr><td>بدهی عوامل</td><td>${money(db.workers.reduce((s,x)=>s+Math.max(0,workerBalance(x.id)),0))}</td></tr></table><script>window.print()<\/script></body></html>`);w.document.close()}
-function exportBackup(){const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`rozeh-backup-v3-${todayJ().replaceAll('/','-')}.json`;a.click();URL.revokeObjectURL(a.href)}
+function validCopy(v){
+ if(!usable(v)||!['sponsors','rozehs','transactions','workers','occasions','audit','weeklyPledges'].every(k=>v[k]===undefined||Array.isArray(v[k])&&v[k].every(x=>x&&typeof x==='object')))return false
+ const good=x=>Number.isSafeInteger(x)&&x>0,stamp=x=>typeof x==='string'&&Number.isFinite(Date.parse(x))
+ return (v.weeklyPledges||[]).every(p=>typeof p.name==='string'&&typeof p.phone==='string'&&good(p.amount)&&['ریال','تومان'].includes(p.unit)&&Number.isInteger(p.start)&&p.start>=-25567&&p.start<100000&&p.paid&&typeof p.paid==='object'&&!Array.isArray(p.paid)&&Object.entries(p.paid).every(([k,s])=>Number.isInteger(+k)&&+k>=p.start&&(+k-p.start)%7===0&&stamp(s))&&(p.receipts===undefined||Array.isArray(p.receipts)&&p.receipts.every(r=>r&&good(r.amount)&&stamp(r.at))))
+}
+async function importCopy(e){
+ const file=e.target.files[0];if(!file)return
+ e.target.value=''
+ let data
+ try{data=JSON.parse(await file.text());if(!validCopy(data))throw Error()}catch{return toast('فایل پشتیبان ناقص یا نامعتبر است')}
+ const before=JSON.stringify(db)
+ const missing=['weeklyPledges','workers','transactions'].filter(k=>db[k]?.length&&!data[k]?.length)
+ if(!confirm(`نسخه انتخابی شامل ${fmt(data.weeklyPledges?.length||0)} نفر در دفترچه، ${fmt(data.sponsors.length)} بانی و ${fmt(data.rozehs.length)} مراسم است.\n${missing.length?'هشدار: بعضی فهرست‌های فعلی در این فایل خالی یا غایب‌اند.\n':''}همه اطلاعات فعلی جایگزین شود؟`))return
+ try{
+  localStorage.setItem(DBKEY+'-preRestore',before)
+  if(localStorage.getItem(DBKEY+'-preRestore')!==before)throw Error()
+ }catch{return toast('ذخیره نسخه قبل از بازیابی ممکن نشد. اطلاعات تغییر نکرد.')}
+ const original=db
+ try{
+  db={...emptyDB(),...data,settings:{...emptyDB().settings,...(data.settings||{})},audit:data.audit||[]}
+  renderAll()
+  save('بازیابی فایل پشتیبان')
+  applyLock()
+  toast('پشتیبان بازیابی شد')
+ }catch{
+  db=original;renderAll();toast('بازیابی ناموفق بود')
+ }
+}
+$('#previousCopy').onclick=()=>{const s=localStorage.getItem(DBKEY+'-preRestore');if(!s)return toast('هنوز بازیابی انجام نشده است');exportBackup(JSON.parse(s))}
+function exportBackup(source){const value=source?.sponsors?source:db;const blob=new Blob([JSON.stringify(value,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`rozeh-backup-v3-${todayJ().replaceAll('/','-')}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 function switchView(v){$$('.view').forEach(x=>x.classList.toggle('active',x.id===`view-${v}`));$$('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.view===v));window.scrollTo({top:0,behavior:'smooth'})}
 function checkReminder(){const n=Number(db.settings.reminder||0);if(!n)return;const upcoming=db.rozehs.flatMap(r=>(r.dates||[]).map(date=>({r,date}))).filter(x=>{const d=dayDiff(x.date,todayJ());return d>=0&&d<=n}).sort((a,b)=>compareJ(a.date,b.date));if(upcoming.length)setTimeout(()=>toast(`${upcoming.length} مراسم در ${n} روز آینده دارید`),700)}
 function applyLock(){if(db.settings.pin){$('#lockScreen').classList.remove('hidden');$('#app').classList.add('hidden')}else{$('#lockScreen').classList.add('hidden');$('#app').classList.remove('hidden')}}
@@ -236,7 +265,7 @@ $$('.nav-item').forEach(b=>b.onclick=()=>switchView(b.dataset.view));$('#prevMon
 $('#sponsorSearch').oninput=e=>renderSponsors(e.target.value);$('#rozehSearch').oninput=e=>renderRozehs(e.target.value);$('#workerSearch').oninput=e=>renderWorkers(e.target.value);$$('[data-action="add-sponsor"]').forEach(b=>b.onclick=addSponsor);$$('[data-action="add-worker"]').forEach(b=>b.onclick=addWorker);$$('[data-action="add-rozeh"]').forEach(b=>b.onclick=()=>addRozeh());$$('[data-action="add-transaction"]').forEach(b=>b.onclick=()=>addTransaction());$$('[data-action="add-occasion"]').forEach(b=>b.onclick=addOccasion);$$('[data-action="go-rozehs"]').forEach(b=>b.onclick=()=>switchView('rozehs'));$$('.seg').forEach(b=>b.onclick=()=>{accountTab=b.dataset.accountTab;renderAccounting()});
 $('#quickAdd').onclick=()=>{openModal(`${modalHead('ثبت سریع')}<div class="list"><button type="button" class="list-item q" data-q="sponsor"><b>ثبت بانی</b><span>›</span></button><button type="button" class="list-item q" data-q="rozeh"><b>ثبت روضه</b><span>›</span></button><button type="button" class="list-item q" data-q="worker"><b>ثبت عامل</b><span>›</span></button><button type="button" class="list-item q" data-q="trans"><b>ثبت سند مالی</b><span>›</span></button></div>`);$$('.q').forEach(b=>b.onclick=()=>({sponsor:addSponsor,rozeh:()=>addRozeh(),worker:addWorker,trans:()=>addTransaction()}[b.dataset.q])())};$('#globalSearchBtn').onclick=globalSearch;
 $('#saveSettings').onclick=()=>{const card=invoicePhone($('#settingBankCard').value),rawSheba=invoicePhone($('#settingBankSheba').value).toUpperCase(),sheba=rawSheba&&!rawSheba.startsWith('IR')?'IR'+rawSheba:rawSheba;if(card&&!/^\d{16}$/.test(card))return toast('شماره کارت باید ۱۶ رقم باشد');if(sheba&&!/^IR\d{24}$/.test(sheba))return toast('شبا باید IR و ۲۴ رقم باشد');db.settings.bankCard=card;db.settings.bankSheba=sheba;db.settings.org=$('#settingOrg').value.trim()||'مدیریت روضه';db.settings.currency=$('#settingCurrency').value;db.settings.pin=$('#settingPin').value.trim();db.settings.reminder=$('#settingReminder').value;save('ویرایش تنظیمات برنامه');toast('تنظیمات ذخیره شد')};$('#unlockBtn').onclick=()=>{if($('#pinInput').value===db.settings.pin){$('#lockScreen').classList.add('hidden');$('#app').classList.remove('hidden');$('#pinError').textContent=''}else $('#pinError').textContent='رمز صحیح نیست'};$('#pinInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('#unlockBtn').click()});
-$('#allExpenseDetails').onclick=openAllExpenseDetails;$('#exportData').onclick=exportBackup;$('#exportRozehCsv').onclick=exportRozehCsv;$('#exportLedgerCsv').onclick=exportLedgerCsv;$('#exportWorkersCsv').onclick=exportWorkersCsv;$('#printReport').onclick=printSummary;$('#importData').onchange=async e=>{try{const data=JSON.parse(await e.target.files[0].text());if(!Array.isArray(data.sponsors)||!Array.isArray(data.rozehs))throw 0;if(confirm('اطلاعات فعلی با این نسخه پشتیبان جایگزین شود؟')){db={...emptyDB(),...data,settings:{...emptyDB().settings,...(data.settings||{})},audit:data.audit||[]};save('بازیابی فایل پشتیبان');toast('پشتیبان بازیابی شد')}}catch{toast('فایل پشتیبان معتبر نیست')}};$('#clearAudit').onclick=()=>{if(confirm('تاریخچه عملیات پاک شود؟')){db.audit=[];save();toast('تاریخچه پاک شد')}};
+$('#allExpenseDetails').onclick=openAllExpenseDetails;$('#exportData').onclick=exportBackup;$('#exportRozehCsv').onclick=exportRozehCsv;$('#exportLedgerCsv').onclick=exportLedgerCsv;$('#exportWorkersCsv').onclick=exportWorkersCsv;$('#printReport').onclick=printSummary;$('#importData').onchange=importCopy;$('#clearAudit').onclick=()=>{if(confirm('تاریخچه عملیات پاک شود؟')){db.audit=[];save();toast('تاریخچه پاک شد')}};
 
 let archiveReady=false;
 const archiveStatus=$('#dailyStatus'), picker=$('#dailyList');
@@ -255,7 +284,7 @@ async function daily(force=false,now=new Date()){
  try{
  const day=dayKey(now),raw=localStorage.getItem(DBKEY)||localStorage.getItem('rozeh-manager-v2');
  const value=raw?JSON.parse(raw):null;
- if(value&&!usable(value))throw Error();
+ if(value&&!validCopy(value))throw Error();
  conn=await archiveDB();
  const rows=await new Promise((ok,fail)=>{
  const tx=conn.transaction('days','readwrite'),s=tx.objectStore('days');
@@ -273,10 +302,15 @@ async function daily(force=false,now=new Date()){
  list=ids.reverse();
  };
  });
+ if(value&&(force||rows.includes(day))){
+ const verified=await new Promise((ok,fail)=>{const r=conn.transaction('days').objectStore('days').get(day);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail()})
+ if(!verified||!validCopy(JSON.parse(verified.raw)))throw Error()
+ archiveStatus.dataset.checked=new Date(verified.time).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})
+ }
  const selected=picker.value;
  picker.replaceChildren(...rows.map(k=>new Option(new Date(k+'T12:00Z').toLocaleDateString('fa-IR'),k)));
  if(rows.includes(selected))picker.value=selected;
- archiveStatus.textContent=rows.length?'تعداد نسخه‌ها روی این دستگاه ‌'+fmt(rows.length)+' از ۲۰':'اولین نسخه پس از ذخیره اطلاعات ساخته می‌شود.';
+ archiveStatus.textContent=rows.length?'تعداد نسخه‌ها روی این دستگاه ‌'+fmt(rows.length)+' از ۲۰'+(archiveStatus.dataset.checked?' • آخرین بررسی نسخه امروز، ذخیره‌شده در '+archiveStatus.dataset.checked:''):'اولین نسخه پس از ذخیره اطلاعات ساخته می‌شود.';
  }catch{archiveStatus.textContent='خطا در پشتیبان‌گیری محلی. فایل پشتیبان دستی بگیرید.';toast('خطای پشتیبان‌گیری محلی')}
  finally{conn?.close()}
 }
@@ -321,7 +355,7 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
  function showBook(){box.open=true;switchView('accounting')}
  shortcut.onclick=showBook
  box.innerHTML=`<summary style="cursor:pointer;font-weight:bold;color:var(--green)">دفترچه اقساط هفتگی <span id="lateCount"></span></summary>
- <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px"><button type="button" class="secondary small" id="sampleBill">نمونه پیامک دفترچه</button><button type="button" class="secondary small" id="updateBook">تازه‌سازی</button><span class="tiny muted">نسخه ۴۶</span></div><p class="tiny muted">مهلت پرداخت تا پایان جمعه به وقت ایران است. مانده از بدهی کسر شده و با پرداخت بعدی جمع می‌شود. دریافتی‌ها جدا از اسناد مالی هستند.</p>
+ <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px"><button type="button" class="secondary small" id="sampleBill">نمونه پیامک دفترچه</button><button type="button" class="secondary small" id="updateBook">تازه‌سازی</button><span class="tiny muted">نسخه ۴۷</span></div><p class="tiny muted">مهلت پرداخت تا پایان جمعه به وقت ایران است. مانده از بدهی کسر شده و با پرداخت بعدی جمع می‌شود. دریافتی‌ها جدا از اسناد مالی هستند.</p>
  <section style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:16px;line-height:1.9">
  <div style="display:flex;justify-content:space-between;align-items:center"><button type="button" id="monthBackBook" class="secondary small">ماه قبل</button><b id="ledgerMonth"></b><button type="button" id="monthNextBook" class="secondary small">ماه بعد</button></div>
  <div style="background:var(--green);color:white;padding:10px;border-radius:12px;margin:10px 0">جمع درآمد مصوب ماهانه<br><strong id="monthPledged" style="font-size:21px"></strong></div>
@@ -363,22 +397,67 @@ function monthly(rows,unit){
  $('#monthCash').textContent=fmt(cash)+' '+unit
  return {total,cash,label}
 }
-function renamePerson(p){
- openModal(modalHead('ویرایش نام')+`<div class="field"><label for="renamePersonInput">نام و نام خانوادگی</label><input id="renamePersonInput" maxlength="90" value="${esc(p.name)}"><p role="alert" id="renameWarning" style="color:var(--red)"></p><button class="primary full" type="button" id="renameSave">ذخیره نام</button></div>`)
- const input=$('#renamePersonInput'),warn=$('#renameWarning')
- function commit(){
-  const name=input.value.trim().replace(/\s+/g,' ')
-  if(!fold(name))return warn.textContent='نام را وارد کنید.'
-  if(!db.weeklyPledges.includes(p))return warn.textContent='پرونده تغییر کرده است. دوباره باز کنید.'
-  if(db.weeklyPledges.some(q=>q!==p&&q.phone===p.phone&&fold(q.name)===fold(name)))return warn.textContent='این نام و شماره قبلاً ثبت شده است.'
-  const previous=p.name
-  p.name=name
+function editEntry(p,event){
+ const editing=!!event,now=current(),iso=n=>new Date(n*day).toISOString().slice(0,10)
+ const initial=editing?civil.format(new Date(event.at)):iso(p.start)
+ openModal(modalHead(editing?'ویرایش پرداخت':'ویرایش مشخصات')+`<div class="field">${editing?`<b>${esc(p.name)} · ${esc(p.unit)}</b>`:`<label for="enName">نام و نام خانوادگی</label><input id="enName" maxlength="90" value="${esc(p.name)}"><label for="enPhone">موبایل</label><input id="enPhone" inputmode="tel" dir="ltr" value="${esc(p.phone)}"><label for="enUnit">واحد پول</label><select id="enUnit"><option>تومان</option><option>ریال</option></select>`}
+ <label for="enSum">${editing?'مبلغ دریافتی':'مبلغ مصوب هفتگی'}</label><input inputmode="numeric" id="enSum" value="${Number(editing?event.amount:p.amount)}">
+ <label for="enDate">${editing?'تاریخ دریافت':'تاریخ شروع مشارکت (از شنبه همان هفته)'}</label><input id="enDate" type="date" value="${initial}" max="${civil.format(new Date())}"><b id="enFa"></b>
+ <p class="tiny muted">${editing?'تغییر تاریخ، دریافتی هفته و ماه را تغییر می‌دهد.':'تغییر واحد، مبالغ را تبدیل می‌کند. تغییر مبلغ هفتگی یا شروع، همه هفته‌ها را از ابتدا با مبلغ جدید محاسبه می‌کند.'}</p>
+ <p id="enStatus" role="status"></p><button id="enSave" class="primary" type="button">ذخیره تغییرات</button></div>`)
+ if(!editing)$('#enUnit').value=p.unit
+ let unit=p.unit
+ function number(){const raw=digits($('#enSum').value).replace(/[,٬\s]/g,'');return /^\d+$/.test(raw)?Number(raw):0}
+ function preview(){
+  const status=$('#enStatus'),saveBtn=$('#enSave')
+  saveBtn.disabled=true
+  const ds=$('#enDate').value,n=Date.parse(ds+'T00:00:00Z')/day
+  $('#enFa').textContent=''
+  if(!Number.isInteger(n)||ds<'1900-01-01'||ds>civil.format(new Date())){status.textContent='تاریخ معتبر تا امروز را انتخاب کنید.';return}
+  const start=n-(new Date(n*day).getUTCDay()+1)%7
+  $('#enFa').textContent=date(editing?n:start)
+  const amount=number()
+  if(!Number.isSafeInteger(amount)||amount<=0){status.textContent='مبلغ مثبت و صحیح وارد کنید.';return}
+  const q={...p,paid:{...p.paid},receipts:[...(p.receipts||[])]}
+  if(editing){
+   if(event.w!=null)delete q.paid[event.w]
+   else q.receipts=q.receipts.filter(r=>r!==event)
+   q.receipts.push({amount,at:ds===initial?event.at:new Date(ds+'T12:00:00+03:30').toISOString()})
+  }else{
+   q.name=$('#enName').value.trim().replace(/\s+/g,' ')
+   q.phone=digits($('#enPhone').value).replace(/[\s-]/g,'').replace(/^\+98/,'0')
+   if(!fold(q.name)||!/^09\d{9}$/.test(q.phone)){status.textContent='نام و شماره موبایل معتبر وارد کنید.';return}
+   if(db.weeklyPledges.some(r=>r!==p&&r.phone===q.phone&&fold(r.name)===fold(q.name))){status.textContent='نام و شماره تکراری است.';return}
+   const factor=unit===p.unit?1:unit==='تومان'?0.1:10
+   Object.assign(q,{unit,start,amount})
+   if(start!==p.start||amount!==p.amount*factor||factor!==1){
+    q.paid={}
+    q.receipts=balance(p,now).events.map(r=>({amount:r.amount*factor,at:r.at}))
+    if(q.receipts.some(r=>!Number.isSafeInteger(r.amount))){status.textContent='تبدیل دقیق پرداخت‌ها ممکن نیست. واحد قبلی را انتخاب کنید.';return}
+   }
+  }
+  const b=balance(q,now)
+  status.textContent=`پس از ویرایش • ${fmt(b.late)} هفته معوق • بدهی ${fmt(b.debt)} • بستانکاری ${fmt(b.credit)} • جمع پرداختی ${fmt(b.total)} ${q.unit}`
+  saveBtn.disabled=false
+  return q
+ }
+ if(!editing)$('#enUnit').onchange=()=>{
+  const next=$('#enUnit').value
+  if(unit!==next)$('#enSum').value=number()*(next==='تومان'?0.1:10)
+  unit=next;preview()
+ }
+ for(const id of editing?['enSum','enDate']:['enSum','enDate','enName','enPhone'])$('#'+id).oninput=preview
+ preview()
+ $('#enSave').onclick=()=>{
+  const q=preview(),i=db.weeklyPledges.indexOf(p)
+  if(!q||i<0)return
+  if((editing||q.amount!==p.amount||q.start!==p.start||q.unit!==p.unit)&&!confirm($('#enStatus').textContent+'\nتغییرات و محاسبه مجدد از قدیمی‌ترین هفته تأیید شود؟'))return
+  db.weeklyPledges[i]=q
   $('#pledgeSearch').value=''
-  try{save('ویرایش نام در دفترچه اقساط')}catch(e){p.name=previous;warn.textContent='ذخیره نام انجام نشد.';return}
+  try{save(editing?'ویرایش پرداخت دفترچه':'ویرایش مشخصات دفترچه')}
+  catch{db.weeklyPledges[i]=p;$('#enStatus').textContent='ذخیره ناموفق بود.';return}
   $('#modal').close()
  }
- $('#renameSave').onclick=commit
- input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commit()}}
 }
 function pledgeInvoice(p,sample=false){
  const now=current(),b=balance(p,now),phone=invoicePhone(p.phone)
@@ -443,11 +522,11 @@ function pledgeInvoice(p,sample=false){
    const w=week,paid=b.paid.has(w), overdue=!paid&&w<now
    const row=document.createElement('div')
    row.style.cssText='margin-top:12px;padding:12px;border-radius:14px;line-height:2;overflow-wrap:anywhere;background:'+(paid?'var(--green2)':overdue?'var(--red2)':'var(--bg)')+';color:'+(paid?'var(--green)':overdue?'var(--red)':'inherit')
-   row.innerHTML=`<b>${esc(p.name)}</b> · <bdi>${esc(p.phone)}</bdi> <button type="button" class="secondary small edit-person">ویرایش نام</button><div style="font-weight:bold;border-radius:10px;padding:6px 10px;background:${count?'var(--red2)':'var(--green2)'};color:${count?'var(--red)':'var(--green)'}">${fmt(count)} هفته معوق تا امروز<br>بدهی پس از کسر مانده ${fmt(b.debt)} ${esc(p.unit)}</div>کمک هفتگی ${fmt(p.amount)} ${esc(p.unit)} · <strong>${paid?'پرداخت شد':overdue?'پرداخت نشده':'در مهلت پرداخت'}</strong><br><b style="color:var(--green)">بستانکاری ${fmt(b.credit)} ${esc(p.unit)}</b><br>جمع پرداختی ${fmt(b.total)} ${esc(p.unit)}<br>
+   row.innerHTML=`<b>${esc(p.name)}</b> · <bdi>${esc(p.phone)}</bdi> <button type="button" class="secondary small edit-person">ویرایش مشخصات</button><div style="font-weight:bold;border-radius:10px;padding:6px 10px;background:${count?'var(--red2)':'var(--green2)'};color:${count?'var(--red)':'var(--green)'}">${fmt(count)} هفته معوق تا امروز<br>بدهی پس از کسر مانده ${fmt(b.debt)} ${esc(p.unit)}</div>کمک هفتگی ${fmt(p.amount)} ${esc(p.unit)} · <strong>${paid?'پرداخت شد':overdue?'پرداخت نشده':'در مهلت پرداخت'}</strong><br><b style="color:var(--green)">بستانکاری ${fmt(b.credit)} ${esc(p.unit)}</b><br>جمع پرداختی ${fmt(b.total)} ${esc(p.unit)}<br>
    <button type="button" class="primary small">${paid?'ثبت پرداخت جدید':'ثبت پرداخت'}</button> <button type="button" class="secondary small">سوابق پرداخت</button><button type="button" class="secondary full bill-person" style="margin-top:8px">صورتحساب و پیامک</button>`
    $('.primary',row).onclick=()=>receive(p)
    $('button.secondary:not(.edit-person)',row).onclick=()=>historyBook(p)
-   $('.edit-person',row).onclick=()=>renamePerson(p)
+   $('.edit-person',row).onclick=()=>editEntry(p)
    $('.bill-person',row).onclick=()=>pledgeInvoice(p)
    list.append(row)
   })
@@ -518,7 +597,8 @@ function historyBook(p){
   const item=document.createElement('div')
   item.className='card'
   const stamp=new Date(event.at).toLocaleString('fa-IR',{timeZone:'Asia/Tehran',dateStyle:'short',timeStyle:'short'})
-  item.innerHTML=`<b>${fmt(event.amount)} ${unit}</b><p>${esc(stamp)} ${event.w!=null?' · هفته '+date(event.w):''}</p><button type="button" class="secondary small">لغو این پرداخت</button>`
+  item.innerHTML=`<b>${fmt(event.amount)} ${unit}</b><p>${esc(stamp)} ${event.w!=null?' · هفته '+date(event.w):''}</p><button type="button" class="secondary small">لغو این پرداخت</button> <button type="button" class="secondary small edit-cash">ویرایش پرداخت</button>`
+  $('.edit-cash',item).onclick=()=>editEntry(p,event)
   $('button',item).onclick=()=>{
    if(!confirm(`پرداخت ${fmt(event.amount)} ${p.unit} لغو شود؟ هفته‌ها و بستانکاری دوباره محاسبه می‌شوند.`))return
    if(event.w!=null)delete p.paid[event.w]
