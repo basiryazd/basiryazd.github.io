@@ -355,7 +355,7 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
  function showBook(){box.open=true;switchView('accounting')}
  shortcut.onclick=showBook
  box.innerHTML=`<summary style="cursor:pointer;font-weight:bold;color:var(--green)">دفترچه اقساط هفتگی <span id="lateCount"></span></summary>
- <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px"><button type="button" class="secondary small" id="sampleBill">نمونه پیامک دفترچه</button><button type="button" class="secondary small" id="updateBook">تازه‌سازی</button><span class="tiny muted">نسخه ۴۷</span></div><p class="tiny muted">مهلت پرداخت تا پایان جمعه به وقت ایران است. مانده از بدهی کسر شده و با پرداخت بعدی جمع می‌شود. دریافتی‌ها جدا از اسناد مالی هستند.</p>
+ <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px"><button type="button" class="secondary small" id="sampleBill">نمونه پیامک دفترچه</button><button type="button" class="secondary small" id="updateBook">تازه‌سازی</button><span class="tiny muted">نسخه ۴۸</span></div><p class="tiny muted">مهلت پرداخت تا پایان جمعه به وقت ایران است. مانده از بدهی کسر شده و با پرداخت بعدی جمع می‌شود. دریافتی‌ها جدا از اسناد مالی هستند.</p>
  <section style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:16px;line-height:1.9">
  <div style="display:flex;justify-content:space-between;align-items:center"><button type="button" id="monthBackBook" class="secondary small">ماه قبل</button><b id="ledgerMonth"></b><button type="button" id="monthNextBook" class="secondary small">ماه بعد</button></div>
  <div style="background:var(--green);color:white;padding:10px;border-radius:12px;margin:10px 0">جمع درآمد مصوب ماهانه<br><strong id="monthPledged" style="font-size:21px"></strong></div>
@@ -397,12 +397,46 @@ function monthly(rows,unit){
  $('#monthCash').textContent=fmt(cash)+' '+unit
  return {total,cash,label}
 }
+function solarPicker(initial,onChange){
+ const today=civil.format(new Date()),last=toJalali(...today.split('-').map(Number))
+ const first=toJalali(1900,1,1)
+ let {jy:y,jm:m,jd:d}=toJalali(...initial.split('-').map(Number))
+ const year=$('#solarYear'),month=$('#solarMonth'),grid=$('#solarDays')
+ const fa=n=>n.toLocaleString('fa-IR',{useGrouping:false})
+ for(let i=last.jy;i>=first.jy;i--)year.add(new Option(fa(i),i))
+ jMonths.forEach((s,i)=>month.add(new Option(s,i+1)))
+ function paint(){
+  year.value=y;month.value=m
+  const offset=(new Date((j2d(y,m,1)-g2d(1970,1,1))*day).getUTCDay()+1)%7
+  grid.innerHTML=['ش','ی','د','س','چ','پ','ج'].map(s=>`<b>${s}</b>`).join('')+'<span></span>'.repeat(offset)
+  for(let i=1;i<=jDaysInMonth(y,m);i++){
+   const {gy,gm,gd}=toGregorian(y,m,i)
+   const stamp=new Date(Date.UTC(gy,gm-1,gd)).toISOString().slice(0,10)
+   const btn=document.createElement('button')
+   btn.type='button';btn.disabled=stamp>today||stamp<'1900-01-01'
+   btn.style.cssText='padding:0;min-width:0;min-height:34px;border-radius:9px;font:inherit;background:'+(i===d?'var(--green)':stamp===today?'var(--green2)':'var(--bg)')+';color:'+(i===d?'white':btn.disabled?'#aaa':'var(--text)')
+   btn.textContent=fa(i)
+   btn.setAttribute('aria-label',fa(i)+' '+jMonths[m-1]+' '+fa(y))
+   btn.setAttribute('aria-pressed',String(i===d))
+   btn.onclick=()=>{d=i;$('#enDate').value=stamp;paint();onChange()}
+   grid.append(btn)
+  }
+ }
+ year.onchange=month.onchange=()=>{
+  y=Number(year.value);m=Number(month.value);d=0
+  $('#enDate').value='';paint();onChange()
+ }
+ $('#solarToday').onclick=()=>{y=last.jy;m=last.jm;d=last.jd;$('#enDate').value=today;paint();onChange()}
+ paint()
+}
 function editEntry(p,event){
  const editing=!!event,now=current(),iso=n=>new Date(n*day).toISOString().slice(0,10)
  const initial=editing?civil.format(new Date(event.at)):iso(p.start)
  openModal(modalHead(editing?'ویرایش پرداخت':'ویرایش مشخصات')+`<div class="field">${editing?`<b>${esc(p.name)} · ${esc(p.unit)}</b>`:`<label for="enName">نام و نام خانوادگی</label><input id="enName" maxlength="90" value="${esc(p.name)}"><label for="enPhone">موبایل</label><input id="enPhone" inputmode="tel" dir="ltr" value="${esc(p.phone)}"><label for="enUnit">واحد پول</label><select id="enUnit"><option>تومان</option><option>ریال</option></select>`}
  <label for="enSum">${editing?'مبلغ دریافتی':'مبلغ مصوب هفتگی'}</label><input inputmode="numeric" id="enSum" value="${Number(editing?event.amount:p.amount)}">
- <label for="enDate">${editing?'تاریخ دریافت':'تاریخ شروع مشارکت (از شنبه همان هفته)'}</label><input id="enDate" type="date" value="${initial}" max="${civil.format(new Date())}"><b id="enFa"></b>
+ <label for="solarMonth">${editing?'تاریخ دریافت':'تاریخ شروع مشارکت (از شنبه همان هفته)'}</label><input id="enDate" type="hidden" value="${initial}">
+ <div dir="rtl" style="display:grid;grid-template-columns:1.3fr 1fr auto;gap:6px"><select id="solarMonth" aria-label="ماه شمسی" style="min-width:0;padding:6px"></select><select id="solarYear" aria-label="سال شمسی" style="min-width:0;padding:6px"></select><button type="button" class="secondary small" id="solarToday">امروز</button></div>
+ <div id="solarDays" dir="rtl" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;margin:8px 0"></div><b id="enFa"></b>
  <p class="tiny muted">${editing?'تغییر تاریخ، دریافتی هفته و ماه را تغییر می‌دهد.':'تغییر واحد، مبالغ را تبدیل می‌کند. تغییر مبلغ هفتگی یا شروع، همه هفته‌ها را از ابتدا با مبلغ جدید محاسبه می‌کند.'}</p>
  <p id="enStatus" role="status"></p><button id="enSave" class="primary" type="button">ذخیره تغییرات</button></div>`)
  if(!editing)$('#enUnit').value=p.unit
@@ -413,7 +447,7 @@ function editEntry(p,event){
   saveBtn.disabled=true
   const ds=$('#enDate').value,n=Date.parse(ds+'T00:00:00Z')/day
   $('#enFa').textContent=''
-  if(!Number.isInteger(n)||ds<'1900-01-01'||ds>civil.format(new Date())){status.textContent='تاریخ معتبر تا امروز را انتخاب کنید.';return}
+  if(!Number.isInteger(n)||ds<'1900-01-01'||ds>civil.format(new Date())){status.textContent='یک روز از تقویم تا امروز انتخاب کنید.';return}
   const start=n-(new Date(n*day).getUTCDay()+1)%7
   $('#enFa').textContent=date(editing?n:start)
   const amount=number()
@@ -446,6 +480,7 @@ function editEntry(p,event){
   if(unit!==next)$('#enSum').value=number()*(next==='تومان'?0.1:10)
   unit=next;preview()
  }
+ solarPicker(initial,preview)
  for(const id of editing?['enSum','enDate']:['enSum','enDate','enName','enPhone'])$('#'+id).oninput=preview
  preview()
  $('#enSave').onclick=()=>{
