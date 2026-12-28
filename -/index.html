@@ -257,7 +257,7 @@ async function importCopy(e){
 }
 $('#previousCopy').onclick=()=>{const s=localStorage.getItem(DBKEY+'-preRestore');if(!s)return toast('هنوز بازیابی انجام نشده است');exportBackup(JSON.parse(s))}
 function exportBackup(source){const value=source?.sponsors?source:db;const blob=new Blob([JSON.stringify(value,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`rozeh-backup-v3-${todayJ().replaceAll('/','-')}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
-function switchView(v){$$('.view').forEach(x=>x.classList.toggle('active',x.id===`view-${v}`));$$('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.view===v));window.scrollTo({top:0,behavior:'smooth'})}
+function switchView(v){const book=$('#weeklyBook');if(book)book.open=false;$$('.view').forEach(x=>x.classList.toggle('active',x.id===`view-${v}`));$$('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.view===v));window.scrollTo({top:0,behavior:'smooth'})}
 function checkReminder(){const n=Number(db.settings.reminder||0);if(!n)return;const upcoming=db.rozehs.flatMap(r=>(r.dates||[]).map(date=>({r,date}))).filter(x=>{const d=dayDiff(x.date,todayJ());return d>=0&&d<=n}).sort((a,b)=>compareJ(a.date,b.date));if(upcoming.length)setTimeout(()=>toast(`${upcoming.length} مراسم در ${n} روز آینده دارید`),700)}
 function applyLock(){if(db.settings.pin){$('#lockScreen').classList.remove('hidden');$('#app').classList.add('hidden')}else{$('#lockScreen').classList.add('hidden');$('#app').classList.remove('hidden')}}
 
@@ -346,16 +346,17 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
  let week=current(),monthShift=0
  const box=document.createElement('details')
  box.className='card'
- box.open=true
+ box.open=false
+ box.id="weeklyBook"
  const shortcut=document.createElement('button')
  shortcut.className='primary full'
  shortcut.style.marginBottom='12px'
  shortcut.textContent='دفترچه اقساط هفتگی'
  $('#view-calendar').prepend(shortcut)
- function showBook(){box.open=true;switchView('accounting')}
+ function showBook(){switchView('accounting');box.open=true}
  shortcut.onclick=showBook
- box.innerHTML=`<summary style="cursor:pointer;font-weight:bold;color:var(--green)">دفترچه اقساط هفتگی <span id="lateCount"></span></summary>
- <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px"><button type="button" class="secondary small" id="sampleBill">نمونه پیامک دفترچه</button><button type="button" class="secondary small" id="updateBook">تازه‌سازی</button><span class="tiny muted">نسخه ۴۸</span></div><p class="tiny muted">مهلت پرداخت تا پایان جمعه به وقت ایران است. مانده از بدهی کسر شده و با پرداخت بعدی جمع می‌شود. دریافتی‌ها جدا از اسناد مالی هستند.</p>
+ box.innerHTML=`<summary style="cursor:pointer;font-weight:bold;color:var(--green);display:list-item;padding:6px 0">دفترچه اقساط هفتگی <span id="lateCount"></span> <small id="bookToggle" style="float:left">باز کردن</small></summary>
+ <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px"><button type="button" class="secondary small" id="sampleBill">نمونه پیامک دفترچه</button><button type="button" class="secondary small" id="updateBook">تازه‌سازی</button><span class="tiny muted">نسخه ۴۹</span></div><p class="tiny muted">مهلت پرداخت تا پایان جمعه به وقت ایران است. مانده از بدهی کسر شده و با پرداخت بعدی جمع می‌شود. دریافتی‌ها جدا از اسناد مالی هستند.</p>
  <section style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:16px;line-height:1.9">
  <div style="display:flex;justify-content:space-between;align-items:center"><button type="button" id="monthBackBook" class="secondary small">ماه قبل</button><b id="ledgerMonth"></b><button type="button" id="monthNextBook" class="secondary small">ماه بعد</button></div>
  <div style="background:var(--green);color:white;padding:10px;border-radius:12px;margin:10px 0">جمع درآمد مصوب ماهانه<br><strong id="monthPledged" style="font-size:21px"></strong></div>
@@ -397,6 +398,27 @@ function monthly(rows,unit){
  $('#monthCash').textContent=fmt(cash)+' '+unit
  return {total,cash,label}
 }
+function calendarFields(initial){return `<input id="enDate" type="hidden" value="${initial}">
+ <div dir="rtl" style="display:grid;grid-template-columns:1.3fr 1fr auto;gap:6px"><select id="solarMonth" aria-label="ماه شمسی" style="min-width:0;padding:6px"></select><select id="solarYear" aria-label="سال شمسی" style="min-width:0;padding:6px"></select><button type="button" class="secondary small" id="solarToday">امروز</button></div>
+ <div id="solarDays" dir="rtl" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;margin:8px 0"></div><b id="enFa"></b>`}
+function selectedWeek(){
+ const ds=$('#enDate').value
+ if(!ds||ds>civil.format(new Date())||ds<'1900-01-01')return null
+ const n=Date.parse(ds+'T00:00:00Z')/day
+ if(!Number.isInteger(n))return null
+ const start=n-(new Date(n*day).getUTCDay()+1)%7
+ return {ds,n,start}
+}
+function weekPicker(initial,callback){
+ $('#enDate').value=initial
+ function update(){
+  const s=selectedWeek()
+  $('#enFa').textContent=s?date(s.n)+' • هفته '+date(s.start)+' تا '+date(s.start+6):'روز موردنظر را انتخاب کنید.'
+  callback(s)
+ }
+ solarPicker(initial,update)
+ update()
+}
 function solarPicker(initial,onChange){
  const today=civil.format(new Date()),last=toJalali(...today.split('-').map(Number))
  const first=toJalali(1900,1,1)
@@ -434,9 +456,7 @@ function editEntry(p,event){
  const initial=editing?civil.format(new Date(event.at)):iso(p.start)
  openModal(modalHead(editing?'ویرایش پرداخت':'ویرایش مشخصات')+`<div class="field">${editing?`<b>${esc(p.name)} · ${esc(p.unit)}</b>`:`<label for="enName">نام و نام خانوادگی</label><input id="enName" maxlength="90" value="${esc(p.name)}"><label for="enPhone">موبایل</label><input id="enPhone" inputmode="tel" dir="ltr" value="${esc(p.phone)}"><label for="enUnit">واحد پول</label><select id="enUnit"><option>تومان</option><option>ریال</option></select>`}
  <label for="enSum">${editing?'مبلغ دریافتی':'مبلغ مصوب هفتگی'}</label><input inputmode="numeric" id="enSum" value="${Number(editing?event.amount:p.amount)}">
- <label for="solarMonth">${editing?'تاریخ دریافت':'تاریخ شروع مشارکت (از شنبه همان هفته)'}</label><input id="enDate" type="hidden" value="${initial}">
- <div dir="rtl" style="display:grid;grid-template-columns:1.3fr 1fr auto;gap:6px"><select id="solarMonth" aria-label="ماه شمسی" style="min-width:0;padding:6px"></select><select id="solarYear" aria-label="سال شمسی" style="min-width:0;padding:6px"></select><button type="button" class="secondary small" id="solarToday">امروز</button></div>
- <div id="solarDays" dir="rtl" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;margin:8px 0"></div><b id="enFa"></b>
+ <label for="solarMonth">${editing?'تاریخ دریافت':'تاریخ شروع مشارکت (از شنبه همان هفته)'}</label>${calendarFields(initial)}
  <p class="tiny muted">${editing?'تغییر تاریخ، دریافتی هفته و ماه را تغییر می‌دهد.':'تغییر واحد، مبالغ را تبدیل می‌کند. تغییر مبلغ هفتگی یا شروع، همه هفته‌ها را از ابتدا با مبلغ جدید محاسبه می‌کند.'}</p>
  <p id="enStatus" role="status"></p><button id="enSave" class="primary" type="button">ذخیره تغییرات</button></div>`)
  if(!editing)$('#enUnit').value=p.unit
@@ -588,9 +608,10 @@ function balance(p,now,extra=0){
 }
 function receive(p){
  const now=current(),before=balance(p,now),unit=esc(p.unit)
+ const initial=week===now?civil.format(new Date()):new Date(week*day).toISOString().slice(0,10)
  openModal(modalHead('ثبت پرداخت')+`<div class="field"><b>${esc(p.name)}</b><p>مبلغ هفتگی ${fmt(p.amount)} ${unit} · بستانکاری قبلی ${fmt(before.credit)} ${unit}</p>
  <label for="cashAmount">مبلغ دریافتی (${unit})</label><input id="cashAmount" inputmode="numeric" placeholder="مبلغ دلخواه" style="font-size:17px">
- <p class="tiny">از قدیمی‌ترین هفته پرداخت‌نشده تا هفته جاری تسویه می‌شود. مانده برای هفته‌های بعد محفوظ است.</p>
+ <label for="solarMonth">تاریخ دریافت و هفته ثبت پرداخت</label>${calendarFields(initial)}<p class="tiny">تاریخ انتخابی برای گزارش دریافتی است. از قدیمی‌ترین هفته پرداخت‌نشده تا هفته جاری تسویه می‌شود. مانده برای هفته‌های بعد محفوظ است.</p>
  <div id="cashResult" role="status" style="line-height:2;padding:12px;border-radius:12px;background:var(--green2)"></div>
  <button type="button" class="primary full" id="cashSave">تأیید پرداخت</button></div>`)
  const input=$('#cashAmount'),button=$('#cashSave'),result=$('#cashResult')
@@ -598,6 +619,7 @@ function receive(p){
  function preview(){
   const raw=digits(input.value).replace(/[,٬\s]/g,''),amount=Number(raw)
   button.disabled=true
+  if(!selectedWeek()){result.textContent="تاریخ دریافت را انتخاب کنید.";return}
   if(!/^\d+$/.test(raw)||amount<1||!Number.isSafeInteger(before.total+amount)){
    result.textContent='مبلغ مثبت و بدون اعشار وارد کنید.'
    return
@@ -610,14 +632,17 @@ function receive(p){
  input.oninput=preview
  input.onfocus=()=>input.select()
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();preview()}}
- preview()
+ weekPicker(initial,preview)
  button.onclick=()=>{
   const amount=preview()
   if(!amount)return
   if(current()!==now||!db.weeklyPledges.includes(p)){alert('اطلاعات تغییر کرده، فرم را دوباره باز کنید.');$('#modal').close();return}
   button.disabled=true
   const receipts=p.receipts??=[]
-  receipts.push({at:new Date().toISOString(),amount})
+  const {ds,start}=selectedWeek()
+  const at=ds===civil.format(new Date())?new Date().toISOString():new Date(ds+'T12:00:00+03:30').toISOString()
+  receipts.push({at,amount})
+  if(start>=p.start)week=start
   try{save('ثبت پرداخت دفترچه اقساط')}
   catch(e){if(e.name==='QuotaExceededError'){receipts.pop();result.textContent='فضای ذخیره‌سازی کافی نیست. پرداخت ثبت نشد.';return}throw e}
   $('#modal').close()
@@ -702,14 +727,19 @@ function historyBook(p){
  $('#newerWeek').onclick=()=>{week=Math.min(current(),week+7);draw()}
  $('#nowWeek').onclick=()=>{week=current();draw()}
  $('#addPledge').onclick=()=>{
-  const start=week
-  openModal(modalHead('افزودن فرد')+`<div class="field"><p>شروع از شنبه ${date(start)}</p><label for="pName">نام و نام خانوادگی</label><input id="pName" maxlength="90"><label for="pPhone">شماره موبایل</label><input id="pPhone" dir="ltr" inputmode="tel" placeholder="09xxxxxxxxx"><label for="pAmount">کمک هفتگی (${esc(db.settings.currency)})</label><input id="pAmount" inputmode="numeric"><p role="alert" id="pError" style="color:var(--red)"></p><button type="button" class="primary full" id="pSave">ذخیره</button></div>`)
+  const initial=new Date(week*day).toISOString().slice(0,10)
+  openModal(modalHead('افزودن فرد')+`<div class="field"><label for="pName">نام و نام خانوادگی</label><input id="pName" maxlength="90"><label for="pPhone">شماره موبایل</label><input id="pPhone" dir="ltr" inputmode="tel" placeholder="09xxxxxxxxx"><label for="pAmount">کمک هفتگی (${esc(db.settings.currency)})</label><input id="pAmount" inputmode="numeric"><label for="solarMonth">هفته شروع مشارکت (از شنبه)</label>${calendarFields(initial)}<p role="alert" id="pError" style="color:var(--red)"></p><button type="button" class="primary full" id="pSave">ذخیره</button></div>`)
+  weekPicker(initial,s=>{$('#pSave').disabled=!s})
   $('#pSave').onclick=()=>{
+   const selection=selectedWeek()
+   if(!selection)return
+   const start=selection.start
    const name=$('#pName').value.trim(), phone=digits($('#pPhone').value).replace(/[\s-]/g,'').replace(/^\+98/,'0'), raw=digits($('#pAmount').value).replace(/[,٬\s]/g,''),amount=Number(raw)
    const error=$('#pError')
    if(!name||!/^09\d{9}$/.test(phone)||!/^\d+$/.test(raw)||!Number.isSafeInteger(amount)||amount<1)return error.textContent='نام، موبایل ۱۱ رقمی و مبلغ مثبت را وارد کنید.'
    const rows=db.weeklyPledges??=[]
    if(rows.some(p=>p.phone===phone&&p.name===name))return error.textContent='این فرد قبلاً ثبت شده است.'
+   week=start
    rows.push({name,phone,amount,unit:db.settings.currency,start,paid:{}})
    $('#pledgeSearch').value=''
    save('افزودن فرد به دفترچه اقساط')
@@ -720,9 +750,9 @@ function historyBook(p){
  function refresh(){const now=current();if(now!==last){if(week===last)week=now;last=now;draw()}}
  setInterval(refresh,30000)
  document.addEventListener('visibilitychange',refresh)
- box.ontoggle=draw
+ box.ontoggle=()=>{$('#bookToggle').textContent=box.open?'بستن':'باز کردن';if(box.open)draw()}
  window.refreshPledgeBook=draw
- if(new URLSearchParams(location.search).has("book"))showBook()
+ if(new URLSearchParams(location.search).has("book"))switchView('accounting')
  draw()
 })()
 </script>
