@@ -321,7 +321,7 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
  function showBook(){box.open=true;switchView('accounting')}
  shortcut.onclick=showBook
  box.innerHTML=`<summary style="cursor:pointer;font-weight:bold;color:var(--green)">دفترچه اقساط هفتگی <span id="lateCount"></span></summary>
- <p class="tiny muted">مهلت پرداخت تا پایان جمعه به وقت ایران است. مانده از بدهی کسر شده و با پرداخت بعدی جمع می‌شود. دریافتی‌ها جدا از اسناد مالی هستند.</p>
+ <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px"><button type="button" class="secondary small" id="sampleBill">نمونه پیامک دفترچه</button><button type="button" class="secondary small" id="updateBook">تازه‌سازی</button><span class="tiny muted">نسخه ۴۶</span></div><p class="tiny muted">مهلت پرداخت تا پایان جمعه به وقت ایران است. مانده از بدهی کسر شده و با پرداخت بعدی جمع می‌شود. دریافتی‌ها جدا از اسناد مالی هستند.</p>
  <section style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:16px;line-height:1.9">
  <div style="display:flex;justify-content:space-between;align-items:center"><button type="button" id="monthBackBook" class="secondary small">ماه قبل</button><b id="ledgerMonth"></b><button type="button" id="monthNextBook" class="secondary small">ماه بعد</button></div>
  <div style="background:var(--green);color:white;padding:10px;border-radius:12px;margin:10px 0">جمع درآمد مصوب ماهانه<br><strong id="monthPledged" style="font-size:21px"></strong></div>
@@ -380,7 +380,7 @@ function renamePerson(p){
  $('#renameSave').onclick=commit
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commit()}}
 }
-function pledgeInvoice(p){
+function pledgeInvoice(p,sample=false){
  const now=current(),b=balance(p,now),phone=invoicePhone(p.phone)
  const sum=v=>fmt(v)+' '+p.unit
  const lines=[p.name+' عزیز، سلام',
@@ -392,8 +392,13 @@ function pledgeInvoice(p){
  if(db.settings.bankSheba)lines.push('شماره شبای حسینیه:',db.settings.bankSheba)
  lines.push('در صورت واریز پیام دهید تا در حسابتان ثبت شود','از همراهی شما سپاسگزاریم.','حسینیه عسکریه یزد')
  const notice=db.settings.bankCard&&db.settings.bankSheba?'':'<p class="muted">برای درج کارت و شبا در متن، هر دو را در تنظیمات حسینیه ذخیره کنید.</p>'
- openModal(modalHead('صورتحساب مشارکت هفتگی')+`<p>گیرنده: ${esc(p.name)} · <bdi>${esc(phone)}</bdi></p>${notice}<div class="field"><label for="pledgeMessage">متن پیامک قابل ویرایش</label><textarea id="pledgeMessage" rows="11" style="line-height:1.9;min-height:230px">${esc(lines.join('\n'))}</textarea></div><p class="tiny muted">صورتحساب تا امروز است. متن طولانی ممکن است در چند پیامک ارسال شود.</p><div class="grid-actions"><button type="button" class="primary" id="sendPledge">باز کردن پیامک</button><button type="button" class="secondary" id="copyPledge">کپی صورتحساب</button></div>`)
+ if(sample){
+  openModal(modalHead('نمونه پیامک دفترچه')+notice+'<p class="tiny muted">نام و مبلغ‌ها نمونه‌اند. اطلاعات بانکی از تنظیمات خوانده می‌شود.</p><div style="white-space:pre-wrap;line-height:2">'+esc(lines.join('\n'))+'</div>')
+  return
+ }
+ openModal(modalHead('صورتحساب مشارکت هفتگی')+`<p>گیرنده: ${esc(p.name)} · <bdi>${esc(phone)}</bdi></p>${notice}<div class="field"><label for="pledgeMessage">متن پیامک قابل ویرایش</label><textarea id="pledgeMessage" autocomplete="off" rows="11" style="line-height:1.9;min-height:230px">${esc(lines.join('\n'))}</textarea></div><p class="tiny muted">صورتحساب تا امروز است. متن طولانی ممکن است در چند پیامک ارسال شود.</p><div class="grid-actions"><button type="button" class="primary" id="sendPledge">باز کردن پیامک</button><button type="button" class="secondary" id="copyPledge">کپی صورتحساب</button></div>`)
  const field=$('#pledgeMessage')
+ field.value=lines.join('\n')
  $('#copyPledge').onclick=async()=>{
   try{await navigator.clipboard.writeText(field.value);toast('صورتحساب کپی شد')}
   catch{field.focus();field.select();field.setSelectionRange(0,field.value.length);toast('متن انتخاب شد؛ گزینه کپی را بزنید')}
@@ -564,6 +569,8 @@ function historyBook(p){
   const count=u16(directory.length)
   return new Blob([...files,...directory,new Uint8Array([80,75,5,6,0,0,0,0,...count,...count,...u32(dirSize),...u32(offset),0,0])],{type:types+'sheet'})
  }
+ $('#sampleBill').onclick=()=>pledgeInvoice({name:'همراه',phone:'',amount:100000,unit:'تومان',start:current(),paid:{}},true)
+ $('#updateBook').onclick=()=>location.replace(location.pathname+'?book='+Date.now())
  $('#ledgerExcel').onclick=()=>{
   const now=current(),unit=db.settings.currency==='تومان'?'تومان':'ریال'
   const file=workbook(db.weeklyPledges||[],unit,now)
