@@ -309,7 +309,7 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
  }
  const date=n=>new Date(n*day).toLocaleDateString('fa-IR',{timeZone:'UTC',day:'numeric',month:'long',year:'numeric'})
  const digits=s=>s.replace(/[۰-۹٠-٩]/g,c=>c.charCodeAt(0)%16)
- let week=current()
+ let week=current(),monthShift=0
  const box=document.createElement('details')
  box.className='card'
  box.open=true
@@ -322,6 +322,12 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
  shortcut.onclick=showBook
  box.innerHTML=`<summary style="cursor:pointer;font-weight:bold;color:var(--green)">دفترچه اقساط هفتگی <span id="lateCount"></span></summary>
  <p class="tiny muted">مهلت پرداخت تا پایان جمعه به وقت ایران است. مانده از بدهی کسر شده و با پرداخت بعدی جمع می‌شود. دریافتی‌ها جدا از اسناد مالی هستند.</p>
+ <section style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:16px;line-height:1.9">
+ <div style="display:flex;justify-content:space-between;align-items:center"><button type="button" id="monthBackBook" class="secondary small">ماه قبل</button><b id="ledgerMonth"></b><button type="button" id="monthNextBook" class="secondary small">ماه بعد</button></div>
+ <div style="background:var(--green);color:white;padding:10px;border-radius:12px;margin:10px 0">جمع درآمد مصوب ماهانه<br><strong id="monthPledged" style="font-size:21px"></strong></div>
+ <div>دریافتی واقعی ماه · <b id="monthCash"></b></div>
+ <p class="tiny muted">جمع مصوب شامل همه اقساط پرداخت‌شده و پرداخت‌نشده با سررسید جمعه در این ماه است. دریافتی بر اساس تاریخ ثبت پرداخت است.</p>
+ <button type="button" id="monthNowBook" class="secondary small">ماه جاری</button></section>
  <div style="display:flex;justify-content:space-between"><button class="secondary small" id="olderWeek">هفته قبل</button><button class="secondary small" id="nowWeek">این هفته</button><button class="secondary small" id="newerWeek">هفته بعد</button></div>
  <p id="weekRange"></p>
  <div style="display:grid;gap:8px;margin-bottom:12px;line-height:1.9" aria-live="polite">
@@ -331,6 +337,56 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
  <div class="field" style="margin-top:14px"><label for="pledgeSearch">جست‌وجوی افراد</label><div style="display:flex;gap:6px"><input type="search" id="pledgeSearch" style="min-width:0;flex:1;font-size:16px" placeholder="نام یا نام خانوادگی" autocomplete="off"><button type="button" class="secondary small" id="clearPledgeSearch">پاک کردن</button></div><small id="pledgeMatches" role="status"></small></div>
  <div id="pledges"></div>`
  $('#allExpenseDetails').before(box)
+function monthly(rows,unit){
+ const today=Date.parse(civil.format(new Date())+'T00:00:00Z')/day
+ const monthName=n=>new Date(n*day).toLocaleDateString('fa-IR',{calendar:'persian',timeZone:'UTC',month:'long',year:'numeric'})
+ let first=today
+ function beginning(n){const name=monthName(n);while(monthName(n-1)===name)n--;return n}
+ first=beginning(first)
+ for(let i=0;i<Math.abs(monthShift);i++)first=beginning(first+(monthShift>0?32:-1))
+ const label=monthName(first)
+ let total=0,cash=0
+ const end=beginning(first+32)
+ for(const p of rows){
+  const scale=(p.unit==='تومان'?10:1)/(unit==='تومان'?10:1)
+  for(let f=first+(5-new Date(first*day).getUTCDay()+7)%7;f<end;f+=7)
+   if(f-6>=p.start)total+=p.amount*scale
+  for(const event of balance(p,current()).events){
+   const t=new Date(event.at)
+   if(!Number.isFinite(t.getTime()))continue
+   const d=Date.parse(civil.format(t)+'T00:00:00Z')/day
+   if(d>=first&&d<end)cash+=event.amount*scale
+  }
+ }
+ $('#ledgerMonth').textContent=label
+ $('#monthPledged').textContent=fmt(total)+' '+unit
+ $('#monthCash').textContent=fmt(cash)+' '+unit
+ return {total,cash,label}
+}
+function pledgeInvoice(p){
+ const now=current(),b=balance(p,now),phone=invoicePhone(p.phone)
+ const sum=v=>fmt(v)+' '+p.unit
+ const lines=[db.settings.org||'حسینیه',p.name+' عزیز، سلام','صورتحساب مشارکت هفتگی تا '+date(Date.parse(civil.format(new Date())+'T00:00:00Z')/day),'از '+date(p.start),'مبلغ هفتگی: '+sum(p.amount),'جمع پرداختی: '+sum(b.total),'هفته‌های معوق: '+fmt(b.late),'بدهی معوق پس از کسر مانده: '+sum(b.debt)]
+ if(b.credit)lines.push((b.late?'مانده منظورشده در بدهی: ':'بستانکاری: ')+sum(b.credit))
+ lines.push('هفته جاری: '+(b.paid.has(now)?'تسویه شده':'مهلت پرداخت تا '+date(now+6)))
+ if(db.settings.bankCard)lines.push('شماره کارت حسینیه:',db.settings.bankCard)
+ if(db.settings.bankSheba)lines.push('شماره شبای حسینیه:',db.settings.bankSheba)
+ lines.push('از همراهی شما سپاسگزاریم.')
+ openModal(modalHead('صورتحساب مشارکت هفتگی')+`<p>گیرنده: ${esc(p.name)} · <bdi>${esc(phone)}</bdi></p><div class="field"><label for="pledgeMessage">متن پیامک قابل ویرایش</label><textarea id="pledgeMessage" rows="11" style="line-height:1.9;min-height:230px">${esc(lines.join('\n'))}</textarea></div><p class="tiny muted">صورتحساب تا امروز است. متن طولانی ممکن است در چند پیامک ارسال شود.</p><div class="grid-actions"><button type="button" class="primary" id="sendPledge">باز کردن پیامک</button><button type="button" class="secondary" id="copyPledge">کپی صورتحساب</button></div>`)
+ const field=$('#pledgeMessage')
+ $('#copyPledge').onclick=async()=>{
+  try{await navigator.clipboard.writeText(field.value);toast('صورتحساب کپی شد')}
+  catch{field.focus();field.select();field.setSelectionRange(0,field.value.length);toast('متن انتخاب شد؛ گزینه کپی را بزنید')}
+ }
+ $('#sendPledge').onclick=()=>{
+  if(!/^\+?\d{7,15}$/.test(phone)||!field.value.trim())return toast('شماره و متن پیامک را بررسی کنید')
+  const sep=/iPad|iPhone|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1?'&':'?'
+  window.location.href=`sms:${phone}${sep}body=${encodeURIComponent(field.value)}`
+ }
+}
+ $('#monthBackBook').onclick=()=>{monthShift--;draw()}
+ $('#monthNextBook').onclick=()=>{monthShift++;draw()}
+ $('#monthNowBook').onclick=()=>{monthShift=0;draw()}
  function draw(){
   const now=current(), rows=db.weeklyPledges||[]
 
@@ -340,6 +396,7 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
   $('#lateCount').style.color='var(--red)'
   $('#weekRange').textContent=date(week)+' تا '+date(week+6)
   const unit=db.settings.currency==='تومان'?'تومان':'ریال'
+  monthly(rows,unit)
   const totals=[0,0,0]
   for(const p of rows){
    const b=balances.get(p),factor=p.unit==='تومان'?10:1
@@ -362,9 +419,10 @@ setInterval(()=>{if(!document.hidden)daily()},60000);
    const row=document.createElement('div')
    row.style.cssText='margin-top:12px;padding:12px;border-radius:14px;line-height:2;overflow-wrap:anywhere;background:'+(paid?'var(--green2)':overdue?'var(--red2)':'var(--bg)')+';color:'+(paid?'var(--green)':overdue?'var(--red)':'inherit')
    row.innerHTML=`<b>${esc(p.name)}</b> · <bdi>${esc(p.phone)}</bdi><div style="font-weight:bold;border-radius:10px;padding:6px 10px;background:${count?'var(--red2)':'var(--green2)'};color:${count?'var(--red)':'var(--green)'}">${fmt(count)} هفته معوق تا امروز<br>بدهی پس از کسر مانده ${fmt(b.debt)} ${esc(p.unit)}</div>کمک هفتگی ${fmt(p.amount)} ${esc(p.unit)} · <strong>${paid?'پرداخت شد':overdue?'پرداخت نشده':'در مهلت پرداخت'}</strong><br><b style="color:var(--green)">بستانکاری ${fmt(b.credit)} ${esc(p.unit)}</b><br>جمع پرداختی ${fmt(b.total)} ${esc(p.unit)}<br>
-   <button type="button" class="primary small">${paid?'ثبت پرداخت جدید':'ثبت پرداخت'}</button> <button type="button" class="secondary small">سوابق پرداخت</button>`
+   <button type="button" class="primary small">${paid?'ثبت پرداخت جدید':'ثبت پرداخت'}</button> <button type="button" class="secondary small">سوابق پرداخت</button><button type="button" class="secondary full bill-person" style="margin-top:8px">صورتحساب و پیامک</button>`
    $('.primary',row).onclick=()=>receive(p)
    $('.secondary',row).onclick=()=>historyBook(p)
+   $('.bill-person',row).onclick=()=>pledgeInvoice(p)
    list.append(row)
   })
   $('#pledgeMatches').textContent=query?fmt(list.children.length)+' نتیجه در هفته انتخابی':''
